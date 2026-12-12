@@ -1,0 +1,372 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLOCKADE 1.0</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101522;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+}
+header{padding:15px;background:#19243a}
+h1{margin:0;color:#70c8ff;letter-spacing:4px}
+#status{margin:15px;font-size:20px;font-weight:bold}
+.players{
+ display:flex;justify-content:center;gap:12px;
+ flex-wrap:wrap;margin:12px;
+}
+.player{
+ padding:12px 20px;border-radius:12px;
+ background:#202d43;min-width:145px;
+ border:2px solid #40516b;
+}
+.player.active{border-color:#ffe36a}
+#board{
+ display:grid;
+ grid-template-columns:repeat(13,1fr);
+ width:min(94vw,620px);
+ aspect-ratio:1;
+ margin:15px auto;
+ gap:3px;padding:5px;
+ background:#28354b;border-radius:10px;
+}
+.cell{
+ background:#d8e1eb;border-radius:3px;
+ position:relative;display:flex;
+ align-items:center;justify-content:center;
+ min-width:0;min-height:0;
+}
+.cell.wall{background:#263044}
+.cell.p1{background:#2999ff}
+.cell.p2{background:#f04d58}
+.cell.goal1{box-shadow:inset 0 0 0 3px #2999ff}
+.cell.goal2{box-shadow:inset 0 0 0 3px #f04d58}
+.piece{
+ width:72%;height:72%;border-radius:50%;
+ background:white;border:3px solid #15243b;
+ box-shadow:0 2px 5px #0008;
+}
+.cell.wall::after{
+ content:"";width:85%;height:85%;
+ background:#263044;border:2px solid #52647e;
+ border-radius:3px;
+}
+.info{
+ max-width:620px;margin:15px auto;
+ background:#202d43;padding:15px;
+ border-radius:12px;text-align:left;
+ line-height:1.6;
+}
+button{
+ padding:12px 22px;border:0;border-radius:9px;
+ background:#258bd0;color:white;font-size:16px;
+ font-weight:bold;cursor:pointer;margin:8px;
+}
+button:hover{background:#42a8ef}
+#message{min-height:28px;color:#ffe36a;font-weight:bold}
+#result{font-size:24px;color:#ffe36a;font-weight:bold}
+@media(max-width:450px){
+ #board{gap:2px;padding:3px}
+ .players{gap:5px}
+ .player{min-width:125px;padding:9px}
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>BLOCKADE</h1>
+<div>2 PLAYER STRATEGY GAME</div>
+</header>
+
+<div id="status">Spieler 1 ist am Zug</div>
+
+<div class="players">
+ <div class="player active" id="p1box">
+  🔵 SPIELER 1
+  <div>Blockaden: <span id="b1">10</span></div>
+  <small>Ziel: rechte Seite</small>
+ </div>
+ <div class="player" id="p2box">
+  🔴 SPIELER 2
+  <div>Blockaden: <span id="b2">10</span></div>
+  <small>Ziel: linke Seite</small>
+ </div>
+</div>
+
+<div id="board"></div>
+
+<div id="message">Spieler 1 beginnt!</div>
+<div id="result"></div>
+
+<div class="info">
+ <b>SPIELER 1 – Tastatur</b><br>
+ W = Hoch | A = Links | S = Runter | D = Rechts<br>
+ B = Blockademodus aktivieren<br><br>
+
+ <b>SPIELER 2 – Tastatur</b><br>
+ ↑ = Hoch | ← = Links | ↓ = Runter | → = Rechts<br>
+ Shift = Blockademodus aktivieren<br><br>
+
+ <b>REGELN</b><br>
+ • Ein Zug pro Runde.<br>
+ • Eine Blockade versperrt ein Feld.<br>
+ • Blockaden dürfen nicht auf Spielern liegen.<br>
+ • Beide Spieler müssen einen freien Weg zum Ziel behalten.<br>
+ • Wer zuerst die gegenüberliegende Seite erreicht, gewinnt.<br>
+ • R = Neustart
+</div>
+
+<button onclick="restart()">NEUSTART</button>
+
+<script>
+const SIZE=13;
+
+let board=[];
+let players=[];
+let blocks=[];
+let turn=0;
+let gameOver=false;
+let blockMode=false;
+
+function restart(){
+ board=Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+
+ players=[
+  {x:0,y:6,blocks:10,name:"Spieler 1"},
+  {x:12,y:6,blocks:10,name:"Spieler 2"}
+ ];
+
+ blocks=[];
+ turn=0;
+ gameOver=false;
+ blockMode=false;
+
+ document.getElementById("result").textContent="";
+ document.getElementById("message").textContent="Spieler 1 beginnt!";
+ render();
+}
+
+function render(){
+ const area=document.getElementById("board");
+ area.innerHTML="";
+
+ for(let y=0;y<SIZE;y++){
+  for(let x=0;x<SIZE;x++){
+   const cell=document.createElement("div");
+   cell.className="cell";
+
+   if(y===6 && x===0)cell.classList.add("goal1");
+   if(y===6 && x===12)cell.classList.add("goal2");
+
+   if(board[y][x]===1)cell.classList.add("wall");
+
+   players.forEach((p,i)=>{
+    if(p.x===x && p.y===y){
+     cell.classList.add(i===0?"p1":"p2");
+     const piece=document.createElement("div");
+     piece.className="piece";
+     cell.appendChild(piece);
+    }
+   });
+
+   area.appendChild(cell);
+  }
+ }
+
+ document.getElementById("b1").textContent=players[0].blocks;
+ document.getElementById("b2").textContent=players[1].blocks;
+
+ document.getElementById("p1box").classList.toggle("active",turn===0&&!gameOver);
+ document.getElementById("p2box").classList.toggle("active",turn===1&&!gameOver);
+
+ document.getElementById("status").textContent=
+ gameOver?"SPIEL BEENDET":
+ players[turn].name+" ist am Zug"+
+ (blockMode?" – BLOCKADEMODUS":"");
+}
+
+function directions(key,player){
+ if(player===0){
+  return {
+   w:[0,-1],a:[-1,0],
+   s:[0,1],d:[1,0]
+  }[key.toLowerCase()];
+ }
+ return {
+  ArrowUp:[0,-1],
+  ArrowLeft:[-1,0],
+  ArrowDown:[0,1],
+  ArrowRight:[1,0]
+ }[key];
+}
+
+function move(dx,dy){
+ const p=players[turn];
+ const nx=p.x+dx;
+ const ny=p.y+dy;
+
+ if(nx<0||nx>=SIZE||ny<0||ny>=SIZE){
+  say("Dort ist der Spielfeldrand!");
+  return;
+ }
+
+ if(board[ny][nx]===1){
+  say("Dieses Feld ist blockiert!");
+  return;
+ }
+
+ if(players.some((other,i)=>i!==turn&&other.x===nx&&other.y===ny)){
+  say("Das andere Feld ist besetzt!");
+  return;
+ }
+
+ p.x=nx;
+ p.y=ny;
+
+ finishAction();
+ checkWinner();
+}
+
+function pathExists(playerIndex){
+ const p=players[playerIndex];
+ const target=playerIndex===0?12:0;
+
+ const queue=[[p.x,p.y]];
+ const visited=new Set([p.x+","+p.y]);
+
+ while(queue.length){
+  const [x,y]=queue.shift();
+
+  if((playerIndex===0&&x===target)||
+     (playerIndex===1&&x===target))return true;
+
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+
+  for(const [dx,dy] of dirs){
+   const nx=x+dx,ny=y+dy;
+   const key=nx+","+ny;
+
+   if(nx<0||ny<0||nx>=SIZE||ny>=SIZE)continue;
+   if(board[ny][nx]===1)continue;
+   if(visited.has(key))continue;
+
+   visited.add(key);
+   queue.push([nx,ny]);
+  }
+ }
+
+ return false;
+}
+
+function placeBlock(dx,dy){
+ const p=players[turn];
+ const x=p.x+dx;
+ const y=p.y+dy;
+
+ if(p.blocks<=0){
+  say("Du hast keine Blockaden mehr!");
+  return;
+ }
+
+ if(x<0||y<0||x>=SIZE||y>=SIZE){
+  say("Hier kannst du keine Blockade setzen!");
+  return;
+ }
+
+ if(board[y][x]===1){
+  say("Hier liegt bereits eine Blockade!");
+  return;
+ }
+
+ if(players.some(other=>other.x===x&&other.y===y)){
+  say("Du kannst keinen Spieler blockieren!");
+  return;
+ }
+
+ board[y][x]=1;
+
+ if(!pathExists(0)||!pathExists(1)){
+  board[y][x]=0;
+  say("Ungültig: Ein Spieler hätte keinen Weg mehr!");
+  return;
+ }
+
+ p.blocks--;
+ blocks.push({x,y});
+
+ finishAction();
+}
+
+function finishAction(){
+ blockMode=false;
+ document.getElementById("message").textContent="";
+ turn=1-turn;
+ render();
+}
+
+function checkWinner(){
+ const p=players[turn===0?1:0];
+
+ if((turn===0&&p.x===12)||(turn===1&&p.x===0)){
+  gameOver=true;
+  const winner=turn===0?1:0;
+  document.getElementById("result").textContent=
+   "🏆 "+players[winner].name+" GEWINNT!";
+  document.getElementById("message").textContent=
+   "Das Spiel ist vorbei!";
+  render();
+ }
+}
+
+function say(message){
+ document.getElementById("message").textContent=message;
+}
+
+document.addEventListener("keydown",function(e){
+ if(gameOver)return;
+
+ const key=e.key;
+
+ if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(key)){
+  e.preventDefault();
+ }
+
+ if(key.toLowerCase()==="r"){
+  restart();
+  return;
+ }
+
+ const player=players[turn];
+
+ if(turn===0&&key.toLowerCase()==="b"){
+  blockMode=!blockMode;
+  render();
+  say(blockMode?"Blockademodus: Richtung wählen":"Bewegungsmodus");
+  return;
+ }
+
+ if(turn===1&&key==="Shift"){
+  blockMode=!blockMode;
+  render();
+  say(blockMode?"Blockademodus: Richtung wählen":"Bewegungsmodus");
+  return;
+ }
+
+ const dir=directions(key,turn);
+ if(!dir)return;
+
+ if(blockMode){
+  placeBlock(dir[0],dir[1]);
+ }else{
+  move(dir[0],dir[1]);
+ }
+});
+
+restart();
+</script>
+</body>
+</html>
